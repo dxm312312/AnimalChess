@@ -15,8 +15,10 @@ import com.example.animalchess.game.MoveError
 import com.example.animalchess.game.MoveResult
 import com.example.animalchess.game.Player
 import com.example.animalchess.game.Position
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class GameUiState(
     val gameState: GameState = GameState.initial(),
@@ -88,17 +90,27 @@ class GameViewModel(
     private fun runAiTurn() {
         viewModelScope.launch {
             uiState = uiState.copy(aiThinking = true, lastError = null)
-            delay(350)
-            val move = aiEngine.chooseMove(uiState.gameState, uiState.difficulty, aiPlayer)
+            delay(aiThinkingDelayMs(uiState.difficulty))
+            val snapshot = uiState.gameState
+            val difficulty = uiState.difficulty
+            // AI 搜索放到 Default 调度器（后台线程池）上执行，绝不阻塞主线程，避免 ANR。
+            val move = try {
+                withContext(Dispatchers.Default) {
+                    aiEngine.chooseMove(snapshot, difficulty, aiPlayer)
+                }
+            } catch (_: Throwable) {
+                uiState = uiState.copy(aiThinking = false, message = "AI 思考异常，已跳过本回合")
+                return@launch
+            }
             if (move == null) {
                 uiState = uiState.copy(
                     aiThinking = false,
-                    gameState = uiState.gameState.copy(winner = humanPlayer),
+                    gameState = snapshot.copy(winner = humanPlayer),
                     message = "AI 无路可走，你获胜了"
                 )
                 return@launch
             }
-            when (val aiResult = reducer.applyMove(uiState.gameState, move)) {
+            when (val aiResult = reducer.applyMove(snapshot, move)) {
                 is MoveResult.Failure -> {
                     uiState = uiState.copy(aiThinking = false, message = "AI 出错，跳过回合")
                 }
@@ -110,6 +122,14 @@ class GameViewModel(
                     )
                 }
             }
+        }
+    }
+
+    private fun aiThinkingDelayMs(difficulty: GameDifficulty): Long {
+        return when (difficulty) {
+            GameDifficulty.CHILD -> 300L
+            GameDifficulty.TEEN -> 550L
+            GameDifficulty.ADULT -> 300L
         }
     }
 }

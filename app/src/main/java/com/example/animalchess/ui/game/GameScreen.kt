@@ -1,5 +1,7 @@
 package com.example.animalchess.ui.game
 
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.StartOffset
@@ -30,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +60,7 @@ import com.example.animalchess.game.Piece
 import com.example.animalchess.game.PieceType
 import com.example.animalchess.game.Player
 import com.example.animalchess.game.Position
+import kotlinx.coroutines.delay
 
 @Composable
 fun AnimalChessApp(viewModel: GameViewModel = viewModel()) {
@@ -110,9 +114,11 @@ private fun GameScreen(
 ) {
     var previousBoard by remember { mutableStateOf(uiState.gameState.board) }
     var captureImpactPosition by remember { mutableStateOf<Position?>(null) }
+    val soundPlayer = rememberGameSoundPlayer()
 
     LaunchedEffect(uiState.gameState.lastMove, uiState.gameState.board) {
         val lastMove = uiState.gameState.lastMove
+        var isCapture = false
         captureImpactPosition = if (lastMove != null) {
             val previousTargetPiece = previousBoard[lastMove.to]
             val currentTargetPiece = uiState.gameState.board[lastMove.to]
@@ -121,6 +127,7 @@ private fun GameScreen(
                 currentTargetPiece != null &&
                 previousTargetPiece.owner != currentTargetPiece.owner
             ) {
+                isCapture = true
                 lastMove.to
             } else {
                 null
@@ -128,7 +135,21 @@ private fun GameScreen(
         } else {
             null
         }
+        if (lastMove != null) {
+            if (isCapture) {
+                soundPlayer.playCapture()
+            } else {
+                soundPlayer.playMove()
+            }
+        }
         previousBoard = uiState.gameState.board
+    }
+    LaunchedEffect(uiState.gameState.winner) {
+        when (uiState.gameState.winner) {
+            Player.RED -> soundPlayer.playWin()
+            Player.BLUE -> soundPlayer.playLose()
+            null -> Unit
+        }
     }
 
     Column(
@@ -162,6 +183,43 @@ private fun GameScreen(
         Button(onClick = onRestart, modifier = Modifier.fillMaxWidth()) {
             Text("返回难度选择")
         }
+    }
+}
+
+@Composable
+private fun rememberGameSoundPlayer(): GameSoundPlayer {
+    val player = remember { GameSoundPlayer() }
+    DisposableEffect(Unit) {
+        onDispose { player.release() }
+    }
+    return player
+}
+
+private class GameSoundPlayer {
+    private val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+
+    fun playMove() {
+        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 80)
+    }
+
+    fun playCapture() {
+        tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 140)
+    }
+
+    suspend fun playWin() {
+        tone.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 140)
+        delay(160)
+        tone.startTone(ToneGenerator.TONE_CDMA_HIGH_SS, 220)
+    }
+
+    suspend fun playLose() {
+        tone.startTone(ToneGenerator.TONE_CDMA_LOW_L, 180)
+        delay(200)
+        tone.startTone(ToneGenerator.TONE_CDMA_LOW_PBX_L, 260)
+    }
+
+    fun release() {
+        tone.release()
     }
 }
 

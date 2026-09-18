@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        bgmPlayer = MediaPlayer.create(this, R.raw.happy_loop)?.apply {
+        bgmPlayer = MediaPlayer.create(this, R.raw.cheerful_long)?.apply {
             isLooping = true
             setVolume(0.35f, 0.35f)
         }
